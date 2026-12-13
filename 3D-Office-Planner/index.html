@@ -46,6 +46,8 @@ const defaults=[
 {Width:24,Depth:24,Height:42,Left:52,Front:37,Fabric:'#485256'},
 {Width:31,Depth:32,Height:34,Left:86,Front:42,Fabric:'#cc784c'},
 {Width:68,Depth:84,Left:30,Front:21,Color:'#e8d7b9'}]
+defaults[5].Back=0
+for(let i of [0,5,6,7,8]) defaults[i].Rotation=0
 let data=/*DATA*/null||structuredClone(defaults),sel=0
 const names=['Desk','Room','Window','Closet','Entry','Library','Desk chair','Reading chair','Rug']
 names.forEach(n=>pick.add(new Option(n,n)))
@@ -54,11 +56,24 @@ function edit(i){
 sel=pick.selectedIndex=i
 fields.innerHTML='<p>'+['Proposed 72 × 30″ top. Height and position estimated.','Interior dimensions. Depth follows the 127″ bookshelf measurement.','Left offset takes priority over the approximate right offset.','Height estimated. Left return starts at the library end.','Switch wall assumed between frame and library corner.'][i]+'</p>'
 if(i>4)fields.innerHTML='<p>Concept dimensions and placement.</p>'
+if('Rotation' in data[i]){
+let panel=document.createElement('div')
+fields.append(panel)
+panel.innerHTML='<label>Rotation (°)<input type=number step=any></label><input aria-label="Angle slider" type=range min=0 max=360 style="width:100%;accent-color:#224e42;padding:0"><div style="display:flex;justify-content:space-between"><button>↶ 90°</button><button>0°</button><button>90° ↷</button></div>'
+let [num,slider]=panel.querySelectorAll('input')
+num.value=slider.value=data[i].Rotation
+function turn(a){data[i].Rotation=slider.value=a;build()}
+num.oninput=()=>{if(num.value)turn((+num.value%360+360)%360)}
+num.onchange=()=>num.value=data[i].Rotation
+slider.oninput=()=>turn(+(num.value=slider.value))
+panel.querySelectorAll('button').forEach((btn,j)=>btn.onclick=()=>turn(+(num.value=j==1?0:(data[i].Rotation+(j-1)*90+360)%360)))
+}
 for(let [k,v] of Object.entries(data[i])){
+if(k=="Rotation")continue
 let l=document.createElement('label');fields.append(l);l.textContent=k
 let a=document.createElement('input');l.append(a)
 if(typeof v=='number'){
-a.type='number';a.step='any';a.min=['Left','Front','Sill','Left return','Switch wall'].includes(k)?0:1;a.max=600;a.value=v
+a.type='number';a.step='any';a.min=['Back','Left','Front','Sill','Left return','Switch wall'].includes(k)?0:1;a.max=600;a.value=v
 a.oninput=()=>{if(a.value&&a.validity.valid){data[i][k]=+a.value;build()}}
 a.onchange=()=>a.value=data[i][k]
 }else{
@@ -67,6 +82,7 @@ a.oninput=()=>{data[i][k]=b.value=a.value;build()}
 b.oninput=()=>{if(/^#?[a-f0-9]{6}$/i.test(b.value)){data[i][k]=a.value='#'+b.value.replace('#','');build()}}
 b.onchange=()=>b.value=data[i][k]
 }}
+if(i==5)fields.insertAdjacentHTML('beforeend','<p>Back measures from the library wall to the nearest edge.</p>')
 if('Left'in data[i]&&i!=2)fields.insertAdjacentHTML('beforeend','<p>Left and Front measure from the left wall and window wall to the nearest edges.</p>')
 }
 const T=THREE,r=new T.WebGLRenderer({antialias:true,alpha:true}),c=r.domElement,s=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,4000),root=new T.Group()
@@ -121,9 +137,23 @@ notes.textContent='Window top '+(y+b)+'″ · ceiling gap '+(h-y-b)+'″. Right 
 dims.textContent=w+' × '+d+' × '+h+' IN'
 let errors=[]
 if(x+a>w||y+b>h||q<0||z<0||cl.Height>h||en.Height>h)errors.push('Opening exceeds wall')
-let items=[desk,{...lib,Front:d-g},chair,nook,rug]
-items.forEach((o,i)=>{if(o.Left+o.Width>w||o.Front+o.Depth>d||o.Front<0||o.Height>h)errors.push(['Desk','Library','Chair','Nook','Rug'][i]+' outside room')
-if(i<4)items.slice(0,i).forEach(p=>{if(o.Left<p.Left+p.Width&&p.Left<o.Left+o.Width&&o.Front<p.Front+p.Depth&&p.Front<o.Front+o.Depth)errors.push('Furniture footprints overlap')})})
+// Preserve distances to the nearest edges of the rotated footprint.
+let shapes=[]
+for(let i of [0,5,6,7,8]){
+let o=data[i],angle=o.Rotation*Math.PI/180,C=Math.cos(angle),S=Math.sin(angle)
+let axes=[[C,S],[-S,C]],half=[o.Width/2,o.Depth/2]
+function radius([x,z]){return half[0]*Math.abs(x*C+z*S)+half[1]*Math.abs(z*C-x*S)}
+let rx=radius([1,0]),rz=radius([0,1]),cx=o.Left+rx,cz=i==5?d-o.Back-rz:o.Front+rz
+let group=new T.Group()
+group.position.set(cx,0,cz);group.rotation.y=-angle
+for(let mesh of root.children.slice())if(mesh.userData.id===i){
+mesh.position.x-=o.Left+half[0];mesh.position.z-=i==5?d-half[1]:o.Front+half[1];group.add(mesh)}
+root.add(group)
+if(cx+rx>w+1e-6||cz+rz>d+1e-6||cz<rz-1e-6||o.Height>h)errors.push(names[i]+' outside room')
+if(i===8)continue
+for(let p of shapes)if([...axes,...p.axes].every(([x,z])=>Math.abs((cx-p.cx)*x+(cz-p.cz)*z)<radius([x,z])+p.radius([x,z])-1e-6))errors.push(names[i]+' overlaps '+names[p.i])
+shapes.push({cx,cz,axes,radius,i})
+}
 warn.textContent=errors.join(' · ');draw()}
 function draw(){
 let {Width:w,Depth:d,Height:h}=data[1],W=view.clientWidth,H=view.clientHeight
