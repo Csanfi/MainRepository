@@ -4,7 +4,7 @@
 </style>
 <header><strong>Office study</strong><button id=reset>Reset</button><button id=save class=on>Save a copy ↓</button></header>
 <main><section id=view><svg id="measures" width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none"></svg><nav><button class=on>Orbit</button><button>Plan</button><button>Library</button><button id=minus>−</button><button id=plus>+</button></nav><footer>Drag to rotate · Scroll to zoom · Click to edit</footer><small id=dims></small></section>
-<aside><small>ELEMENTS &nbsp; / &nbsp; INCHES</small><select id=pick></select><div id=fields></div><p id=warn></p><details open><summary>Measurements to verify</summary><p id=notes></p>Facing the window, the recessed closet is assumed left and the entry right. The 130″ diploma/library reading is unassigned. Try 130″ as room depth to compare. Confirm wall locations, recess, closet opening and door swing before ordering. Near walls hide as you orbit.</details></aside></main>
+<aside><small>ELEMENTS &nbsp; / &nbsp; INCHES</small><select id=pick></select><div id=fields></div><p id=warn></p><details open><summary>Measurements to verify</summary><p id=notes></p>Facing the window, the closet defaults to the left and entry to the right. Initial entry offset assumes the 19″ switch wall. The 130″ diploma/library reading is unassigned. Try 130″ as room depth to compare. Confirm wall locations, recess, closet opening and door swing before ordering. Near walls hide as you orbit.</details></aside></main>
 <script>/*The MIT License
 
 Copyright © 2010-2023 three.js authors
@@ -40,8 +40,8 @@ const defaults=[
 {Width:72,Depth:30,Height:30,Left:28,Front:2,Finish:'#ab7049',Frame:'#303b38'},
 {Width:119,Depth:127,Height:108,Walls:'#e3ddd0',Floor:'#ccaa83'},
 {Width:37,Height:55.5,Sill:39,Left:53,Trim:'#fffaf0',Glass:'#b3d9de'},
-{Width:87,Depth:22,Height:84,'Left return':14,Doors:'#99aca0'},
-{Width:35,Height:83.5,'Switch wall':19,Door:'#b57e55'},
+{Width:87,Depth:22,Height:84,Wall:2,Offset:14,Doors:'#99aca0'},
+{Width:35,Height:83.5,Wall:3,Offset:19,Door:'#b57e55'},
 {Width:86,Depth:12,Height:92,Left:26,Finish:'#31554e',Backing:'#233f3c'},
 {Width:24,Depth:24,Height:42,Left:52,Front:37,Fabric:'#485256'},
 {Width:31,Depth:32,Height:34,Left:86,Front:42,Fabric:'#cc784c'},
@@ -52,9 +52,20 @@ let data=/*DATA*/null||structuredClone(defaults),sel=0
 const names=['Desk','Room','Window','Closet','Entry','Library','Desk chair','Reading chair','Rug']
 names.forEach(n=>pick.add(new Option(n,n)))
 pick.onchange=()=>{edit(pick.selectedIndex);draw()}
+const wallNames=['Window wall','Library wall','Left wall','Right wall']
+function wallLength(o){return o.Wall<2?data[1].Width:data[1].Depth}
 function edit(i){
 sel=pick.selectedIndex=i
 fields.innerHTML='<p>'+['Proposed 72 × 30″ top. Height and position estimated.','Interior dimensions. Depth follows the 127″ bookshelf measurement.','Left offset takes priority over the approximate right offset.','Height estimated. Left return starts at the library end.','Switch wall assumed between frame and library corner.'][i]+'</p>'
+if(i===3||i===4){
+let o=data[i]
+fields.innerHTML='<label>Wall<select aria-label="Wall" style="font:14px Arial;margin-left:auto;width:72%"></select></label><label>Slide along wall<input type=range aria-label="Slide along wall" min=0 step=0.25 style="width:55%;padding:0;accent-color:#224e42"></label><p id=distance></p>'
+let list=fields.querySelector('select'),slide=fields.querySelector('input')
+wallNames.forEach(n=>list.add(new Option(n,n)))
+list.selectedIndex=o.Wall
+list.onchange=()=>{o.Wall=list.selectedIndex;build()}
+slide.oninput=()=>{o.Offset=+slide.value;build()}
+}
 if(i>4)fields.innerHTML='<p>Concept dimensions and placement.</p>'
 if('Rotation' in data[i]){
 let panel=document.createElement('div')
@@ -69,11 +80,11 @@ slider.oninput=()=>turn(+(num.value=slider.value))
 panel.querySelectorAll('button').forEach((btn,j)=>btn.onclick=()=>turn(+(num.value=j==1?0:(data[i].Rotation+(j-1)*90+360)%360)))
 }
 for(let [k,v] of Object.entries(data[i])){
-if(k=="Rotation")continue
+if(k=="Wall"||k=="Rotation")continue
 let l=document.createElement('label');fields.append(l);l.textContent=k
 let a=document.createElement('input');l.append(a)
 if(typeof v=='number'){
-a.type='number';a.step='any';a.min=['Back','Left','Front','Sill','Left return','Switch wall'].includes(k)?0:1;a.max=600;a.value=v
+a.type='number';if(k==='Offset')a.id='offsetField';a.step='any';a.min=['Back','Left','Front','Sill','Offset'].includes(k)?0:1;a.max=600;a.value=v
 a.oninput=()=>{if(a.value&&a.validity.valid){data[i][k]=+a.value;build()}}
 a.onchange=()=>a.value=data[i][k]
 }else{
@@ -84,6 +95,7 @@ b.onchange=()=>b.value=data[i][k]
 }}
 if(i==5)fields.insertAdjacentHTML('beforeend','<p>Back measures from the library wall to the nearest edge.</p>')
 if('Left'in data[i]&&i!=2)fields.insertAdjacentHTML('beforeend','<p>Left and Front measure from the left wall and window wall to the nearest edges.</p>')
+if(i===3||i===4)build()
 }
 const T=THREE,r=new T.WebGLRenderer({antialias:true,alpha:true}),c=r.domElement,s=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1,-1,.1,4000),root=new T.Group()
 view.prepend(c);r.setPixelRatio(Math.min(devicePixelRatio,2));s.add(root,new T.HemisphereLight(0xfffafa,0xffe6d6,1.72))
@@ -91,6 +103,16 @@ let sun=new T.DirectionalLight(0xfff6e4,2);sun.position.set(90,190,70);s.add(sun
 let cube=new T.BoxGeometry(),mats={},walls=[],angle=2.45,elev=.59,zoom=1,mode=0
 function build(){
 root.clear();walls=[]
+for(let i of [3,4]){
+let o=data[i],limit=Math.max(0,wallLength(o)-o.Width)
+o.Offset=Math.min(o.Offset,limit)
+if(sel===i){
+let slide=fields.querySelector('input[type=range]')
+slide.max=limit;slide.value=o.Offset
+if(document.activeElement!==offsetField)offsetField.value=o.Offset
+distance.textContent='Offset from '+(o.Wall<2?'the left wall':'the library wall')+' · '+ +(wallLength(o)-o.Width-o.Offset).toFixed(2)+'″ remaining at the other end.'
+}
+}
 let [desk,{Width:w,Depth:d,Height:h,Walls:paint,Floor:f},win,cl,en,lib,chair,nook,rug]=data,id=1,parent=root
 function box(x,y,z,W,H,D,color){
 if(Math.min(W,H,D)<=0)return
@@ -99,20 +121,38 @@ function wall(){parent=new T.Group();walls.push(parent);root.add(parent)}
 let white='#fbf5e9',black='#272f31',gold='#d8ac61'
 box(0,-3,0,w,3,d,f)
 for(let i=6;i<w;i+=6)box(i,.01,0,.09,.02,d,'#987555')
-wall()
 let {Left:x,Width:a,Sill:y,Height:b,Trim:t}=win
-box(0,0,-4,x,h,4,paint);box(x+a,0,-4,w-x-a,h,4,paint);box(x,0,-4,a,y,4,paint);box(x,y+b,-4,a,h-y-b,4,paint)
+let z=wallLength(cl)-cl.Offset-cl.Width,q=wallLength(en)-en.Offset-en.Width,errors=[]
+for(let n=0;n<4;n++){
+wall()
+if(n===1){parent.position.z=d;parent.scale.z=-1}
+if(n>=2){parent.position.set(n===2?0:w,0,d);parent.rotation.y=Math.PI/2;if(n===3)parent.scale.z=-1}
+let length=n<2?w:d,start=0
+let holes=[{...win,Wall:0,Offset:x},cl,en].filter(o=>o.Wall===n).sort((a,b)=>a.Offset-b.Offset)
+for(let o of holes){
+let P=o.Offset,U=o.Width,V=o.Height,B=o.Sill||0
+if(P<start-1e-6)errors.push('Openings overlap on '+wallNames[n])
+id=1
+box(start,0,-4,P-start,h,4,paint)
+box(P,0,-4,U,B,4,paint)
+box(P,B+V,-4,U,h-B-V,4,paint)
+start=Math.max(start,P+U)
+if(o===cl){
+id=3
+box(P,-2,-o.Depth,U,2,o.Depth,f)
+for(let j=0;j<4;j++){let u=P+j*U/4;box(u,0,-2,U/4-.25,V,2,o.Doors);box(u+U/8,36,0,.6,6,1,gold)}
+}else if(o===en){
+id=4
+box(P,0,-2,U,V,2,white);box(P+2,0,-1,U-4,V-2,1.25,o.Door);box(P+4,36,0,5,1,2,gold)
+if(P>=9)box(P-8,44,0,3,4,.5,white)
+}else{
 id=2;box(x,y,-2,a,b,1,win.Glass)
 for(let k of [0,.5,1]){box(x+a*k-.7,y,-1,1.4,b,2,t);box(x,y+b*k-.7,-1,a,1.4,2,t)}
 box(x-1,y,-1,a+2,1,4,t)
-wall();id=1;box(0,0,d,w,h,4,paint)
-wall();let z=d-cl['Left return']-cl.Width
-box(-4,0,0,4,h,z,paint);box(-4,0,z+cl.Width,4,h,cl['Left return'],paint);box(-4,cl.Height,z,4,h-cl.Height,cl.Width,paint)
-id=3;box(-cl.Depth,-2,z,cl.Depth,2,cl.Width,f)
-for(let i=0;i<4;i++){let p=z+i*cl.Width/4;box(-2,0,p,2,cl.Height,cl.Width/4-.3,cl.Doors);box(0,36,p+cl.Width/8,1,6,.6,gold)}
-wall();id=1;let q=d-en.Width-en['Switch wall']
-box(w,0,0,4,h,q,paint);box(w,0,q+en.Width,4,h,en['Switch wall'],paint);box(w,en.Height,q,4,h-en.Height,en.Width,paint)
-id=4;box(w,0,q,2,en.Height,en.Width,white);box(w-.2,0,q+2,1,en.Height-2,en.Width-4,en.Door);box(w-2,36,q+4,2,1,5,gold);box(w-.5,44,q+en.Width+5,.5,4,3,white)
+}
+}
+id=1;box(start,0,-4,length-start,h,4,paint)
+}
 parent=root;id=8;let R=rug;box(R.Left,.05,R.Front,R.Width,.16,R.Depth,R.Color)
 for(let i of [2,3,R.Depth-3,R.Depth-2])box(R.Left,.22,R.Front+i,R.Width,.03,.4,'#997656')
 id=0;let {Width:W,Height:H,Depth:D,Left:L,Front:F}=desk
@@ -133,9 +173,9 @@ id=data.indexOf(o);let {Left:X,Front:Z,Height:A,Depth:B,Width:C,Fabric:M}=o
 box(X,A*.38,Z,C,A*.16,B,M)
 box(X,A*.5,Z+B*.8,C,A*.5,B*.2,M)
 for(let j of [X,X+C*.86]){box(j,A*.45,Z+2,C*.14,A*.23,B-2,M);for(let k of [Z+2,Z+B-4])box(j,0,k,2,A*.4,2,black)}}
-notes.textContent='Window top '+(y+b)+'″ · ceiling gap '+(h-y-b)+'″. Right offset '+(w-x-a)+'″ vs. reported ≈30.75″. Closet right return '+z+'″ vs. reported 14″. Original closet run totals 115″.'
+notes.textContent='Window top '+(y+b)+'″ · ceiling gap '+(h-y-b)+'″. Right offset '+(w-x-a)+'″ vs. reported ≈30.75″. Far closet return '+z+'″ vs. reported 14″. Original closet run totals 115″.'
 dims.textContent=w+' × '+d+' × '+h+' IN'
-let errors=[]
+
 if(x+a>w||y+b>h||q<0||z<0||cl.Height>h||en.Height>h)errors.push('Opening exceeds wall')
 // Preserve distances to the nearest edges of the rotated footprint.
 let shapes=[]
@@ -152,6 +192,11 @@ root.add(group)
 if(cx+rx>w+1e-6||cz+rz>d+1e-6||cz<rz-1e-6||o.Height>h)errors.push(names[i]+' outside room')
 if(i===8)continue
 for(let p of shapes)if([...axes,...p.axes].every(([x,z])=>Math.abs((cx-p.cx)*x+(cz-p.cz)*z)<radius([x,z])+p.radius([x,z])-1e-6))errors.push(names[i]+' overlaps '+names[p.i])
+for(let j of [3,4]){
+let {Wall:n,Offset:r,Width:u}=data[j],mid=r+u/2
+let px=n<2?mid:n===2?.5:w-.5,pz=n>=2?d-mid:n===0?.5:d-.5
+if([...axes,[1,0],[0,1]].every(([x,z])=>Math.abs((cx-px)*x+(cz-pz)*z)<radius([x,z])+(Math.abs(x)*(n<2?u:1)+Math.abs(z)*(n<2?1:u))/2-1e-6))errors.push(names[i]+' blocks '+names[j])
+}
 shapes.push({cx,cz,axes,radius,i})
 }
 warn.textContent=errors.join(' · ');draw()}
@@ -166,22 +211,25 @@ function label(a,b,text,vertical=false,bg='#fffdf8',fg=ink){
 let width=text.length*6.6+10
 out+='<g transform="translate('+a+' '+b+') rotate('+(vertical?-90:0)+')"><rect x="'+(-width/2)+'" y="-9" width="'+width+'" height="18" rx="4" fill="'+bg+'"/><text text-anchor="middle" y="4" fill="'+fg+'" font-family="Arial" font-weight="600" font-size="11">'+text+'</text></g>'
 }
-function dim(a,b,n,title='',vertical=false,opening=false){
+function dim(a,b,n,title='',vertical=false,opening=false,side=0,item=0){
 let len=n*k
 if(len<=0)return
-let m=opening?accent:ink,offset=opening?(title==='Closet '?-15:15):0
+let m=opening?(item===sel?'#aa511f':accent):ink,offset=opening?(side===2||side===1?-15:15):0
 out+='<g transform="translate('+a+' '+b+') rotate('+(vertical?90:0)+')" stroke="'+m+'" fill="none"><path d="M0 0H'+len+'" stroke-width="'+(opening?5:1)+'"/><path d="M0 -5v10 M'+len+' -5v10"/></g>'
 let txt=title+fmt(n)
+
 if(title&&len<txt.length*6+8)txt=fmt(n)
 if(len>txt.length*6+2||opening||!title)label(a+(vertical?offset:len/2),b+(vertical?len/2:-offset),txt,vertical)
 }
 out+='<rect x="'+x+'" y="'+y+'" width="'+w*k+'" height="'+d*k+'" stroke="'+ink+'" fill="none" stroke-width="2"/>'
-dim(x,Y+21,w);dim(x-35,y,d,'',true)
-dim(x+win.Left*k,y,win.Width,'Window ',false,true)
-dim(x,y-15,win.Left);if(w-win.Left-win.Width>15)dim(x+(win.Left+win.Width)*k,y-15,w-win.Left-win.Width)
-let z=d-cl['Left return']-cl.Width
-dim(x,y+z*k,cl.Width,'Closet ',true,true)
-dim(X,y+(d-en.Width-en['Switch wall'])*k,en.Width,'Entry ',true,true)
+dim(x,Y+37,w);dim(x-35,y,d,'',true)
+if(cl.Wall!==0&&en.Wall!==0){
+if(win.Left>15)dim(x,y-15,win.Left)
+if(w-win.Left-win.Width>15)dim(x+(win.Left+win.Width)*k,y-15,w-win.Left-win.Width)}
+for(let i of [2,3,4]){
+let o=data[i],side=o.Wall||0,at=i===2?o.Left:o.Offset
+dim(side<2?x+at*k:side===2?x:X,side<2?side===0?y:Y:y+(d-at-o.Width)*k,o.Width,names[i]+' ',side>=2,true,side,i)
+}
 for(let i of [0,5,6,7,8]){
 let o=data[i],p=root.children.find(g=>g.userData.item===i)
 if(!p||i===8&&i!==sel)continue
