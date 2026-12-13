@@ -3,7 +3,7 @@
 *{box-sizing:border-box}body{margin:0;color:#243933;font:14px Arial;background:#f0eee8}header,nav,footer,label{display:flex;align-items:center;gap:8px}header{height:68px;background:#fff;padding:0 3%;border-bottom:1px solid #ddd}strong{font:26px Georgia;margin-right:auto}button,input,select{font:inherit;border:1px solid #dadcd6;border-radius:8px;background:white;padding:10px;color:inherit;cursor:pointer}button:hover,.on{background:#224e42;color:white}main{display:grid;grid-template-columns:1fr 320px;height:calc(100dvh - 68px)}section{position:relative;min-width:0;overflow:hidden}canvas{touch-action:none;cursor:grab}aside{background:#fff;padding:25px;overflow:auto}nav,footer{position:absolute;left:50%;transform:translateX(-50%);white-space:nowrap}nav{top:16px}footer{bottom:15px;font-size:12px;color:#56635e}small{font:bold 11px Arial;letter-spacing:1.6px;color:#647871}select{width:100%;font:24px Georgia;margin:12px 0 4px}p,details{line-height:1.55;color:#64716d;font-size:13px}label{margin:10px 0}input{width:100px;margin-left:auto;cursor:text}input[type=color]{width:42px;height:38px;padding:3px;cursor:pointer}input+input{margin:0}details{border-top:1px solid #ddd;padding-top:15px;margin-top:20px}summary{cursor:pointer;color:#935921;font-weight:bold}#warn{color:#aa4627}#dims{position:absolute;left:18px;bottom:18px} @media(max-width:850px){main{display:block}section{height:52dvh}aside{padding:18px}#dims{display:none}strong{font-size:19px}button{padding:8px;font-size:12px}header{height:55px}}
 </style>
 <header><strong>Office study</strong><button id=reset>Reset</button><button id=save class=on>Save a copy ↓</button></header>
-<main><section id=view><nav><button class=on>Orbit</button><button>Plan</button><button>Library</button><button id=minus>−</button><button id=plus>+</button></nav><footer>Drag to rotate · Scroll to zoom · Click to edit</footer><small id=dims></small></section>
+<main><section id=view><svg id="measures" width="100%" height="100%" style="position:absolute;inset:0;pointer-events:none"></svg><nav><button class=on>Orbit</button><button>Plan</button><button>Library</button><button id=minus>−</button><button id=plus>+</button></nav><footer>Drag to rotate · Scroll to zoom · Click to edit</footer><small id=dims></small></section>
 <aside><small>ELEMENTS &nbsp; / &nbsp; INCHES</small><select id=pick></select><div id=fields></div><p id=warn></p><details open><summary>Measurements to verify</summary><p id=notes></p>Facing the window, the recessed closet is assumed left and the entry right. The 130″ diploma/library reading is unassigned. Try 130″ as room depth to compare. Confirm wall locations, recess, closet opening and door swing before ordering. Near walls hide as you orbit.</details></aside></main>
 <script>/*The MIT License
 
@@ -51,7 +51,7 @@ for(let i of [0,5,6,7,8]) defaults[i].Rotation=0
 let data=/*DATA*/null||structuredClone(defaults),sel=0
 const names=['Desk','Room','Window','Closet','Entry','Library','Desk chair','Reading chair','Rug']
 names.forEach(n=>pick.add(new Option(n,n)))
-pick.onchange=()=>edit(pick.selectedIndex)
+pick.onchange=()=>{edit(pick.selectedIndex);draw()}
 function edit(i){
 sel=pick.selectedIndex=i
 fields.innerHTML='<p>'+['Proposed 72 × 30″ top. Height and position estimated.','Interior dimensions. Depth follows the 127″ bookshelf measurement.','Left offset takes priority over the approximate right offset.','Height estimated. Left return starts at the library end.','Switch wall assumed between frame and library corner.'][i]+'</p>'
@@ -145,7 +145,7 @@ let axes=[[C,S],[-S,C]],half=[o.Width/2,o.Depth/2]
 function radius([x,z]){return half[0]*Math.abs(x*C+z*S)+half[1]*Math.abs(z*C-x*S)}
 let rx=radius([1,0]),rz=radius([0,1]),cx=o.Left+rx,cz=i==5?d-o.Back-rz:o.Front+rz
 let group=new T.Group()
-group.position.set(cx,0,cz);group.rotation.y=-angle
+group.userData.item=i;group.position.set(cx,0,cz);group.rotation.y=-angle
 for(let mesh of root.children.slice())if(mesh.userData.id===i){
 mesh.position.x-=o.Left+half[0];mesh.position.z-=i==5?d-half[1]:o.Front+half[1];group.add(mesh)}
 root.add(group)
@@ -155,13 +155,57 @@ for(let p of shapes)if([...axes,...p.axes].every(([x,z])=>Math.abs((cx-p.cx)*x+(
 shapes.push({cx,cz,axes,radius,i})
 }
 warn.textContent=errors.join(' · ');draw()}
+function measure(W,H,k,w,d){
+let svg=document.getElementById('measures')
+svg.innerHTML=''
+if(mode!==1)return
+let x=(W-w*k)/2,y=(H-d*k)/2,X=x+w*k,Y=y+d*k
+let [,room,win,cl,en]=data,ink='#24483f',accent='#006b69',out=''
+function fmt(n){return +n.toFixed(2)+'″'}
+function label(a,b,text,vertical=false,bg='#fffdf8',fg=ink){
+let width=text.length*6.6+10
+out+='<g transform="translate('+a+' '+b+') rotate('+(vertical?-90:0)+')"><rect x="'+(-width/2)+'" y="-9" width="'+width+'" height="18" rx="4" fill="'+bg+'"/><text text-anchor="middle" y="4" fill="'+fg+'" font-family="Arial" font-weight="600" font-size="11">'+text+'</text></g>'
+}
+function dim(a,b,n,title='',vertical=false,opening=false){
+let len=n*k
+if(len<=0)return
+let m=opening?accent:ink,offset=opening?(title==='Closet '?-15:15):0
+out+='<g transform="translate('+a+' '+b+') rotate('+(vertical?90:0)+')" stroke="'+m+'" fill="none"><path d="M0 0H'+len+'" stroke-width="'+(opening?5:1)+'"/><path d="M0 -5v10 M'+len+' -5v10"/></g>'
+let txt=title+fmt(n)
+if(title&&len<txt.length*6+8)txt=fmt(n)
+if(len>txt.length*6+2||opening||!title)label(a+(vertical?offset:len/2),b+(vertical?len/2:-offset),txt,vertical)
+}
+out+='<rect x="'+x+'" y="'+y+'" width="'+w*k+'" height="'+d*k+'" stroke="'+ink+'" fill="none" stroke-width="2"/>'
+dim(x,Y+21,w);dim(x-35,y,d,'',true)
+dim(x+win.Left*k,y,win.Width,'Window ',false,true)
+dim(x,y-15,win.Left);if(w-win.Left-win.Width>15)dim(x+(win.Left+win.Width)*k,y-15,w-win.Left-win.Width)
+let z=d-cl['Left return']-cl.Width
+dim(x,y+z*k,cl.Width,'Closet ',true,true)
+dim(X,y+(d-en.Width-en['Switch wall'])*k,en.Width,'Entry ',true,true)
+for(let i of [0,5,6,7,8]){
+let o=data[i],p=root.children.find(g=>g.userData.item===i)
+if(!p||i===8&&i!==sel)continue
+let a=x+p.position.x*k,b=y+p.position.z*k
+if(i===sel)out+='<rect transform="translate('+a+' '+b+') rotate('+o.Rotation+')" x="'+(-o.Width*k/2)+'" y="'+(-o.Depth*k/2)+'" width="'+o.Width*k+'" height="'+o.Depth*k+'" fill="#00b69222" stroke="'+accent+'" stroke-width="2" stroke-dasharray="6 3"/>'
+}
+for(let i of [0,5,6,7,8].filter(i=>i!==sel).concat(sel)){
+let o=data[i],p=root.children.find(g=>g.userData.item===i)
+if(!p||i===8&&i!==sel)continue
+let a=x+p.position.x*k,b=y+p.position.z*k
+
+if(i!==sel&&Math.max(o.Width,o.Depth)*k<54)continue
+label(a,b,fmt(o.Width)+' × '+fmt(o.Depth),false,i===sel?accent:'#fffdf8',i===sel?'white':ink)
+}
+svg.innerHTML=out
+}
 function draw(){
 let {Width:w,Depth:d,Height:h}=data[1],W=view.clientWidth,H=view.clientHeight
 let target=new T.Vector3(w/2,mode==1?0:h*.43,d/2),X=Math.sin(angle),Z=Math.cos(angle)
 cam.position.set(X*Math.cos(elev),Math.sin(elev),Z*Math.cos(elev)).multiplyScalar(1500).add(target);cam.lookAt(target)
 walls.forEach((p,i)=>p.visible=mode!=1&&[Z,-Z,X,-X][i]>-.001)
 let span=(mode==1?Math.max(w*H/W,d):Math.max(Math.hypot(w,d)*H/W,Math.hypot(w,d)*Math.sin(elev)+h*Math.cos(elev)))*1.28/zoom
-cam.top=span/2;cam.bottom=-cam.top;cam.right=cam.top*W/H;cam.left=-cam.right;cam.updateProjectionMatrix();r.render(s,cam)}
+if(mode===1)span=H*Math.max(w/Math.max(50,W-100),d/Math.max(50,H-184))/zoom
+cam.top=span/2;cam.bottom=-cam.top;cam.right=cam.top*W/H;cam.left=-cam.right;cam.updateProjectionMatrix();r.render(s,cam);measure(W,H,H/span,w,d)}
 new ResizeObserver(()=>{r.setSize(view.clientWidth,view.clientHeight);draw()}).observe(view)
 function active(i){mode=i;document.querySelectorAll('nav button').forEach((b,j)=>b.classList.toggle('on',j==i))}
 document.querySelectorAll('nav button').forEach((b,i)=>b.onclick=()=>{if(i>2)return scale(i==3?.85:1.18);active(i);angle=[2.45,0,Math.PI][i];elev=[.59,Math.PI/2,.22][i];zoom=1;draw()})
@@ -170,10 +214,11 @@ c.onwheel=e=>{e.preventDefault();scale(Math.exp(-e.deltaY*.001))}
 let drag
 c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);drag=[e.clientX,e.clientY,angle,elev]}
 c.onpointermove=e=>{if(!drag)return;let dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(Math.hypot(dx,dy)>4){active(0);angle=drag[2]-dx*.01;elev=Math.max(.05,Math.min(1.56,drag[3]+dy*.01));draw()}}
-c.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){let ray=new T.Raycaster();ray.setFromCamera({x:e.offsetX/c.clientWidth*2-1,y:1-e.offsetY/c.clientHeight*2},cam);let hit=ray.intersectObjects(root.children.filter(p=>p.visible))[0];if(hit)edit(hit.object.userData.id)}drag=null}
+c.onpointerup=e=>{if(drag&&Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<5){let ray=new T.Raycaster();ray.setFromCamera({x:e.offsetX/c.clientWidth*2-1,y:1-e.offsetY/c.clientHeight*2},cam);let hit=ray.intersectObjects(root.children.filter(p=>p.visible))[0];if(hit){edit(hit.object.userData.id);draw()}}drag=null}
 c.onpointercancel=()=>drag=null
 reset.onclick=()=>{if(confirm('Restore original dimensions and colors?')){data=structuredClone(defaults);edit(0);build()}}
 const source=document.currentScript.textContent
 save.onclick=()=>{let doc=document.documentElement.cloneNode(true);doc.querySelector('canvas').remove();doc.querySelector('#pick').innerHTML='';doc.querySelectorAll('script')[1].textContent=source.replace(/let data=.*?\|\|structuredClone/,()=> 'let data='+JSON.stringify(data)+'||structuredClone');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['<!doctype html>'+doc.outerHTML],{type:'text/html'}));a.download='Office-study.html';a.click()}
 active(0);edit(0);build()
+if(location.hash==='#plan')document.querySelectorAll('nav button')[1].click()
 </script>
